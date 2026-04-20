@@ -18,17 +18,26 @@ class CropYieldPredictor:
         self.is_trained = False
         
     def create_soil_quality_feature(self, df):
-        """Create soil quality feature from soil parameters"""
-        # Normalize each component to 0-1 scale then average
+        """Create soil quality feature using fixed training data ranges"""
+        ranges = {
+            'nitrogen':      (20.0, 80.0),
+            'phosphorus':    (10.0, 60.0),
+            'potassium':     (10.0, 50.0),
+            'organic_carbon':(0.2,  2.0),
+            'moisture':      (10.0, 40.0),
+        }
+        def norm(series, lo, hi):
+            return (series - lo) / (hi - lo)
+
         soil_quality = (
-            (df['nitrogen'] - df['nitrogen'].min()) / (df['nitrogen'].max() - df['nitrogen'].min()) * 0.25 +
-            (df['phosphorus'] - df['phosphorus'].min()) / (df['phosphorus'].max() - df['phosphorus'].min()) * 0.25 +
-            (df['potassium'] - df['potassium'].min()) / (df['potassium'].max() - df['potassium'].min()) * 0.20 +
-            (df['organic_carbon'] - df['organic_carbon'].min()) / (df['organic_carbon'].max() - df['organic_carbon'].min()) * 0.15 +
-            (df['moisture'] - df['moisture'].min()) / (df['moisture'].max() - df['moisture'].min()) * 0.15
-        ) * 100  # Scale to 0-100
-        
-        return soil_quality
+            norm(df['nitrogen'],       *ranges['nitrogen'])       * 0.25 +
+            norm(df['phosphorus'],     *ranges['phosphorus'])     * 0.25 +
+            norm(df['potassium'],      *ranges['potassium'])      * 0.20 +
+            norm(df['organic_carbon'], *ranges['organic_carbon']) * 0.15 +
+            norm(df['moisture'],       *ranges['moisture'])       * 0.15
+        ) * 100
+
+        return soil_quality.clip(0, 100)
     
     def prepare_features(self, df):
         """Prepare features including soil quality and encoding"""
@@ -36,14 +45,18 @@ class CropYieldPredictor:
         
         # Create soil quality feature
         df['soil_quality'] = self.create_soil_quality_feature(df)
-        
+
+        # Non-linear terms to help linear regression
+        df['ph_deviation_sq'] = (df['ph'] - 6.5) ** 2
+        df['temp_deviation_sq'] = (df['temperature'] - 27) ** 2
+
         # Encode crop type
         df['crop_encoded'] = self.label_encoder.fit_transform(df['crop_type'])
-        
+
         # Select features for model
-        feature_cols = ['nitrogen', 'phosphorus', 'potassium', 'ph', 'organic_carbon', 
-                       'moisture', 'latitude', 'longitude', 'rainfall', 'temperature', 
-                       'soil_quality', 'crop_encoded']
+        feature_cols = ['nitrogen', 'phosphorus', 'potassium', 'ph', 'organic_carbon',
+                       'moisture', 'latitude', 'longitude', 'rainfall', 'temperature',
+                       'soil_quality', 'crop_encoded', 'ph_deviation_sq', 'temp_deviation_sq']
         
         X = df[feature_cols]
         y = df['yield_kg_per_hectare'] if 'yield_kg_per_hectare' in df.columns else None
@@ -92,8 +105,8 @@ class CropYieldPredictor:
         print(f"Test MSE: {mean_squared_error(y_test, rf_test_pred):.2f}")
         
         # Ensemble prediction (70% LR, 30% RF)
-        ensemble_train_pred = 0.7 * lr_train_pred + 0.3 * rf_train_pred
-        ensemble_test_pred = 0.7 * lr_test_pred + 0.3 * rf_test_pred
+        ensemble_train_pred = 0.2 * lr_train_pred + 0.8 * rf_train_pred
+        ensemble_test_pred = 0.2 * lr_test_pred + 0.8 * rf_test_pred
         
         print("\nEnsemble Model Performance (70% LR + 30% RF):")
         print(f"Train R²: {r2_score(y_train, ensemble_train_pred):.4f}")
@@ -125,19 +138,16 @@ class CropYieldPredictor:
         df_input['crop_type'] = input_data['crop_type']
         
         X, _ = self.prepare_features(df_input)
+        X = X.fillna(0)
         X_scaled = self.scaler.transform(X)
         
         # Get predictions from both models
         lr_pred = self.lr_model.predict(X_scaled)[0]
         rf_pred = self.rf_model.predict(X_scaled)[0]
         
-        # Ensemble: 70% LR + 30% RF
-        ensemble_pred = 0.7 * lr_pred + 0.3 * rf_pred
-        
         return {
-            'linear_regression': lr_pred,
             'random_forest': rf_pred,
-            'ensemble_prediction': ensemble_pred,
+            'ensemble_prediction': rf_pred,
             'soil_quality': self.create_soil_quality_feature(df_input).values[0]
         }
     
