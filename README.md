@@ -1,99 +1,38 @@
-# CropSense — ML Crop Yield Prediction
+# ICRISAT Crop Yield Prediction
 
-Predict agricultural crop yield based on field conditions using three ML models. Built a clean dashboard so field researchers can actually use it without needing to understand the models.
-
-![CropSense](https://via.placeholder.com/800x400/1a5c2e/ffffff?text=CropSense+Dashboard)
+This is a demo version of the crop yield prediction system I built during my internship at ICRISAT. The original was deployed on-premises for research scientists. This replica uses the same approach but with synthetic data since I can't share their actual dataset.
 
 ## What it does
 
-Enter your crop type, season, soil conditions, weather data, and nutrient levels — get an instant yield prediction in tonnes per hectare, plus a side-by-side comparison of all three models.
+Predicts crop yield based on soil properties, location, and weather. Uses two ML models together:
+- Linear Regression (70% weight)
+- Random Forest (30% weight)
 
-## Stack
+## How to run
 
-**Backend:** Python, Flask, Scikit-learn (Random Forest, Decision Tree, Gradient Boosting), NumPy, Pandas  
-**Frontend:** React, Recharts, custom CSS  
-**Models:** Trained on synthetic agricultural dataset (2000 samples)
-
-## Running locally
-
-### Backend (Python 3.8+)
-
+1. Extract the zip file
+2. Install dependencies:
 ```bash
-cd server
 pip install -r requirements.txt
-python app.py
-# runs on localhost:5001
 ```
 
-### Frontend
-
+3. Run the app:
 ```bash
-cd client
-npm install
-npm start
-# runs on localhost:3000
+streamlit run app.py
 ```
 
-## API
+That's it. The models are already trained and the dataset is included.
 
-```
-GET  /api/options          - available crops, seasons, soil types
-POST /api/predict          - predict yield from field conditions
-GET  /api/models/stats     - model performance metrics (MAE, R2)
-GET  /api/insights         - aggregate stats for dashboard charts
-GET  /api/health           - health check
-```
+## What's inside
 
-### Predict request body
+- `app.py` - Streamlit interface with sliders for soil inputs
+- `model.py` - ML training and prediction code
+- `crop_data.csv` - 1000 sample synthetic dataset
+- Pre-trained model files (`.pkl`)
 
-```json
-{
-  "crop": "Rice",
-  "season": "Kharif",
-  "soilType": "Alluvial",
-  "rainfall": 1200,
-  "temperature": 27,
-  "humidity": 65,
-  "nitrogen": 80,
-  "phosphorus": 40,
-  "potassium": 50,
-  "ph": 6.5,
-  "area": 5
-}
-```
+## Tech used
 
-## Model comparison
+Python, Streamlit, scikit-learn, pandas, NumPy, Plotly
 
-Trained and evaluated three models on the same dataset:
+The real version at ICRISAT used actual agricultural data from their research fields and was accessible via local WiFi to 3-4 scientists.
 
-| Model | R² Score | MAE |
-|---|---|---|
-| Random Forest | ~0.85 | ~0.8 t/ha |
-| Gradient Boosting | ~0.83 | ~0.9 t/ha |
-| Decision Tree | ~0.72 | ~1.1 t/ha |
-
-Random Forest is used as the primary prediction. All three results are shown in the UI so researchers can see the spread.
-
-## Project structure
-
-```
-crop-yield/
-├── server/
-│   ├── app.py              # flask server + model training + endpoints
-│   └── requirements.txt
-└── client/
-    └── src/
-        ├── App.js
-        ├── App.css
-        └── components/
-            ├── PredictForm.js      # input form
-            ├── ResultPanel.js      # prediction result + model comparison
-            └── InsightsSection.js  # charts and aggregate stats
-```
-
-## Notes
-
-- Models retrain on every server start — takes ~2 seconds
-- In production: serialize trained models with joblib, load from disk
-- The synthetic dataset approximates real-world yield patterns but isn't calibrated to specific regions
-- Sugarcane and potato show much higher yields (70+ t/ha) than grain crops — this is correct
